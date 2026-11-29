@@ -1,0 +1,158 @@
+# video-agent — a complete, standalone DeepSeek Harness plugin tree.
+#
+# The profile manifest (package.json) layers NO shipped bundle, so this insert
+# is the entire application. It is derived from the shipped `sdk-minimal`
+# profile with every plugin the video pipeline does not use removed:
+#
+#   removed from sdk-minimal   DeepSeek LLM/auth/API-extensions/session-log/
+#                              plugin-inventory (replaced by OpenRouter via
+#                              pi-ai), sandbox, filesystem, attachments,
+#                              file tools, working directory, image offload,
+#                              sandbox policy, subprocess, PTY/terminals,
+#                              persistent bash/pwsh tools, session titles
+#   never mounted (full sdk)   Web UI/frontend, web server, plugin manager,
+#                              settings, skills, subagents/teams, PTC runtime,
+#                              workflows, todo/goal/plan/schedule, web search
+#                              tools, office kit, telemetry, ...
+#
+# What remains: the SDK JSON-RPC server that the Python worker drives, the
+# agent kernel, the OpenRouter route for GLM-5.3 Flash, and one MCP client that
+# exposes the video tools implemented in `app/mcp_server.py`.
+#
+# Values that differ per job or per machine come from the environment that
+# `app/harness_runner.py` passes to the runtime process.
+
+- insert:
+    # --- SDK application: newline-delimited JSON-RPC on stdio ---------------
+    - id: sdk-app-startup
+      name: '@deepseek-ai/dsh-sdk-app'
+      config:
+        profile: video-agent
+
+    - id: sdk-jsonrpc-server
+      name: '@deepseek-ai/dsh-sdk-jsonrpc-server'
+      inject: [sdkAppStartup, loader]
+      config:
+        maxTokensAsSuccess: false
+
+    # Hard dependencies of the SDK server: its session/working-directory RPCs
+    # need the working-directory service, which validates paths through the
+    # fs service. No file tool (tool-fs, fs-search, editors) is mounted, so the
+    # model has no filesystem access at all.
+    - id: filesystem
+      name: '@deepseek-ai/dsh-fs-local'
+
+    - id: working-directory
+      name: '@deepseek-ai/dsh-working-directory'
+
+    # --- LLM: GLM-5.3 Flash on OpenRouter through the pi-ai adapter ---------
+    # `apiKeyEnv` is a credential reference; the local credentials provider
+    # resolves it from the runtime's environment (OPENROUTER_API_KEY).
+    - id: credentials
+      name: '@deepseek-ai/dsh-credentials-local'
+
+    - id: llm
+      name: '@deepseek-ai/dsh-llm'
+
+    - id: llm-pi-ai
+      name: '@deepseek-ai/dsh-llm-pi-ai'
+      config:
+        providers:
+          openrouter:
+            apiKeyEnv: OPENROUTER_API_KEY
+            # Overridable so tests can point the agent at a local fake OpenRouter.
+            baseURL: !!js process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1'
+            retryPolicy:
+              mode: normal
+              maxRetries: 4
+            models:
+              - id: z-ai/glm-5.3-flash
+                name: GLM 5.3 Flash
+                contextWindow: 1048576
+                maxTokens: 131072
+                # OpenRouter advertises max/high/low for this model; "max" is
+                # its default and what the worker selects ("thinking max").
+                reasoningEfforts:
+                  low: low
+                  high: high
+                  max: max
+
+    - id: llm-retry
+      name: '@deepseek-ai/dsh-llm-retry'
+
+    # --- Agent kernel ---------------------------------------------------------
+    - id: timer
+      name: '@deepseek-ai/cordis-plugin-timer'
+
+    - id: session
+      name: '@deepseek-ai/dsh-session'
+
+    - id: session-projection
+      name: '@deepseek-ai/dsh-session-projection'
+
+    - id: token-meter
+      name: '@deepseek-ai/dsh-token-meter'
+
+    - id: compaction-basic
+      name: '@deepseek-ai/dsh-compaction-basic'
+
+    - id: system-prompt
+      name: '@deepseek-ai/dsh-system-prompt'
+      config:
+        includeHarnessIdentity: false
+        includeRuntimeContext: false
+        personaPrefix: !!js process.env.VIDEO_AGENT_SYSTEM_PROMPT ?? 'You are a video production agent.'
+
+    - id: tools
+      name: '@deepseek-ai/dsh-tools'
+
+    - id: tool-executor-native
+      name: '@deepseek-ai/dsh-tool-executor-native'
+
+    - id: agent
+      name: '@deepseek-ai/dsh-agent'
+
+    - id: jobs
+      name: '@deepseek-ai/dsh-jobs-local'
+
+    - id: agent-loop
+      name: '@deepseek-ai/dsh-agent-loop'
+      config:
+        agents: []
+
+    - id: sessions
+      name: '@deepseek-ai/dsh-session-persistence-jsonl'
+      config:
+        root: !!js dshHomePath('sessions')
+        compression: none
+
+    - id: session-checkpoint-policy
+      name: '@deepseek-ai/dsh-session-checkpoint-policy'
+
+    # --- Video tools: the MCP server in app/mcp_server.py -------------------
+    # Tools appear to the model as mcp__video__<tool>. The server process gets
+    # a scrubbed environment, so everything it needs is passed explicitly.
+    - id: mcp-resources
+      name: '@deepseek-ai/dsh-mcp-resources'
+
+    - id: mcp-video-tools
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: video
+        transport: stdio
+        command: !!js process.env.VIDEO_AGENT_PYTHON
+        args: ['-m', 'app.mcp_server']
+        cwd: !!js process.env.VIDEO_AGENT_ROOT
+        env:
+          VIDEO_JOB_ID: !!js process.env.VIDEO_JOB_ID ?? ''
+          # Non-secret settings resolved by the worker (JSON); the API key is
+          # read by the tool server from VIDEO_AGENT_ENV_FILE itself.
+          VIDEO_AGENT_SETTINGS: !!js process.env.VIDEO_AGENT_SETTINGS ?? ''
+          VIDEO_AGENT_ENV_FILE: !!js process.env.VIDEO_AGENT_ENV_FILE ?? ''
+          PATH: !!js process.env.PATH
+        # Video generation plus the judge loop can take many minutes per call.
+        toolCallTimeoutMs: !!js Number(process.env.VIDEO_TOOL_TIMEOUT_MS ?? 1800000)
+        startupTimeoutMs: 60000
+        failOnStartupError: true
+        reconnect:
+          enabled: false

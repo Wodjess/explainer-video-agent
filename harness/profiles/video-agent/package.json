@@ -1,0 +1,10 @@
+{
+  "name": "dsh-profile-video-agent",
+  "private": true,
+  "dependencies": {},
+  "dsh": {
+    "profile": {
+      "bundles": []
+    }
+  }
+}

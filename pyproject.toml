@@ -1,0 +1,37 @@
+[project]
+name = "video-agent"
+version = "0.1.0"
+description = "FastAPI + Redis queue backend that turns a prompt into a narrated explainer video using a DeepSeek Harness agent and OpenRouter models."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "redis>=5.2",
+    "pydantic>=2.12,<3",
+    "pydantic-settings>=2.6",
+    "httpx>=0.28",
+    "python-dotenv>=1.0",
+    "mcp>=2.3,<3",
+    "deepseek-harness-sdk==0.2.2rc2",
+    "trafilatura>=2.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "fakeredis>=2.26",
+]
+
+[tool.uv]
+prerelease = "if-necessary-or-explicit"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+filterwarnings = [
+    # urllib3 (pulled in by trafilatura) warns about optional SOCKS support; harmless here.
+    "ignore:SOCKS support in urllib3:urllib3.exceptions.DependencyWarning",
+]

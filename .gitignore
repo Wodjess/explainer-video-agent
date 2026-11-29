@@ -1,0 +1,15 @@
+# secrets
+env.env
+.env
+
+# runtime data (jobs, harness home, redis dump, logs)
+data/
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# macOS
+.DS_Store
