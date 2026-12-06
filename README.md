@@ -1,4 +1,50 @@
-# Video Agent — prompt → narrated explainer video
+<h1 align="center">Explainer Video Agent</h1>
+
+<p align="center">
+  <b>A learner asks a question. An AI agent researches it, writes and voices the narration,<br>
+  generates and reviews the visuals, and edits a short educational video.</b>
+</p>
+
+<p align="center">
+  <img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-async-009688?logo=fastapi&logoColor=white">
+  <img alt="Redis job queue" src="https://img.shields.io/badge/Redis-job%20queue-DC382D?logo=redis&logoColor=white">
+  <img alt="DeepSeek Harness agent" src="https://img.shields.io/badge/agent-DeepSeek%20Harness-4D6BFE">
+  <img alt="MCP tools" src="https://img.shields.io/badge/tools-MCP-8A63D2">
+  <img alt="ffmpeg render" src="https://img.shields.io/badge/render-ffmpeg-007808?logo=ffmpeg&logoColor=white">
+  <img alt="about 640 offline tests" src="https://img.shields.io/badge/tests-~640%20offline-2EA44F">
+</p>
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <a href="samples/01_ph_scale.mp4"><img src="docs/media/01_ph_scale.gif" alt="Preview of the pH scale explainer"></a><br>
+      <sub><i>"How does the pH scale work?"</i><br>53 s, <a href="samples/01_ph_scale.mp4">watch with sound</a></sub>
+    </td>
+    <td align="center" width="33%">
+      <a href="samples/02_covalent_bonds.mp4"><img src="docs/media/02_covalent_bonds.gif" alt="Preview of the covalent bonds explainer"></a><br>
+      <sub><i>"Why do atoms form covalent bonds?"</i><br>55 s, <a href="samples/02_covalent_bonds.mp4">watch with sound</a></sub>
+    </td>
+    <td align="center" width="33%">
+      <a href="samples/03_ionic_vs_covalent.mp4"><img src="docs/media/03_ionic_vs_covalent.gif" alt="Preview of the ionic vs covalent bonding explainer"></a><br>
+      <sub><i>"What is the difference between ionic and covalent bonding?"</i><br>58 s, <a href="samples/03_ionic_vs_covalent.mp4">watch with sound</a></sub>
+    </td>
+  </tr>
+</table>
+
+## Highlights
+
+- **A real agent, safely boxed in.** The agent (GLM-5.3 Flash running on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)) decides what to research, writes the script, plans the shots and reacts to feedback, but it can act only through MCP tools: no shell, no filesystem and no direct model access.
+- **Reliable output from non-deterministic models.** Every clip and photo is reviewed by a GLM judge and regenerated with the judge's advice when rejected. Every loop has a budget (takes per asset, judge cycles, tool calls, nudges, a hard timeout). `finalize_video` refuses to render without narration and footage, solves the timeline so the visuals match the narration to the frame, and checks the result with ffprobe.
+- **A backend built like a service.** FastAPI and a Redis queue with atomic claims, heartbeats, crash recovery, a graceful shutdown that re-queues running jobs, a stop endpoint, per-asset cost tracking and a clear line between job state (Redis) and artifacts (disk).
+- **Tested without the network.** About 640 tests, including end-to-end runs of the real harness runtime against a fake OpenRouter server.
+- **Measured, not guessed.** A 49 s video at 480p took about 12 minutes and $1.19 in media generation; every asset records its own cost.
+
+**Stack:** Python 3.12, FastAPI, Redis, DeepSeek Harness (Python SDK), MCP, OpenRouter (GLM-5.3 Flash, Wan 3.0, GPT Image 2.5, Fish Audio S2.1 Pro, Exa search), ffmpeg, uv, pytest.
+
+The reference videos are chemistry explainers; the pipeline itself is topic-agnostic, and other STEM subjects need only a new question.
+
+## How it works
 
 A backend-only pipeline: **FastAPI** (with Swagger UI) puts requests on a **Redis queue**; a worker hands each
 one to a **DeepSeek Harness** agent (GLM-5.3 Flash, max reasoning, via OpenRouter). The agent researches the
@@ -151,8 +197,8 @@ and the status turns `Stopped` within a few seconds, once the worker has shut th
 
 ### Sample videos
 
-[`samples/`](samples/README.md) holds the three required chemistry videos exactly as this service produced them
-(re-encoded only to fit the submission size limit), each next to the learner query that produced it and a JSON
+[`samples/`](samples/README.md) holds three chemistry explainers exactly as this service produced them
+(re-encoded only to keep the repository small), each next to the learner query that produced it and a JSON
 record of the job: narration script, every clip/photo with its judge verdict and cost, and the event timeline.
 
 ## 4. Tests
@@ -360,7 +406,12 @@ app/
   prompts.py         agent system prompt + judge prompts
 harness/profiles/video-agent/   the stripped-down harness plugin tree
 tests/               unit suites + offline end-to-end suite (see Tests)
-samples/             the three required chemistry videos + their queries and job records
+samples/             three reference chemistry videos + their queries and job records
 env.example          template for env.env (the OpenRouter key; env.env itself is never packaged)
 data/                runtime output: jobs/<id>/ (assets, final.mp4, harness_events.jsonl, harness_stderr.log), dsh_home/
 ```
+
+## Credits
+
+The background music (`Cozy Study Beat.mp3`) was generated with [Suno](https://suno.com) and the narration voice sample with
+[Fish Audio](https://fish.audio), both made for this project.
