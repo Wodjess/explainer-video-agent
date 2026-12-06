@@ -415,3 +415,7 @@ data/                runtime output: jobs/<id>/ (assets, final.mp4, harness_even
 
 The background music (`Cozy Study Beat.mp3`) was generated with [Suno](https://suno.com) and the narration voice sample with
 [Fish Audio](https://fish.audio), both made for this project.
+
+## License
+
+The code is released under the MIT license, see [LICENSE](LICENSE). The music and voice files listed in Credits are not covered by it.
